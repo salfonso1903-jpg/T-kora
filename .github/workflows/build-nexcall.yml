@@ -43,9 +43,7 @@ jobs:
             source-parts-assembled/chunk-08.b64 \
             > build-input/source.b64
           base64 --decode build-input/source.b64 > build-input/NEXCALL-Android-BuildInput.zip
-          echo "Reassembled archive:"
           wc -c build-input/NEXCALL-Android-BuildInput.zip
-          echo "Verifying SHA-256..."
           echo "721dfd0b6182e46d5154e73f8d1fb452d9eea404fa3c18aab364ace7a35f5976  build-input/NEXCALL-Android-BuildInput.zip" | sha256sum --check
           unzip -t build-input/NEXCALL-Android-BuildInput.zip
           unzip -q build-input/NEXCALL-Android-BuildInput.zip -d build-input/project
@@ -61,11 +59,29 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Locate Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort | tail -n 1)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager not found under $SDK_ROOT/cmdline-tools"
+            find "$SDK_ROOT" -maxdepth 4 -type f -name sdkmanager -print || true
+            exit 1
+          fi
+          echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          echo "Using $SDKMANAGER"
 
       - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        shell: bash
+        run: |
+          set -euo pipefail
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
 
       - name: Build NEXCALL debug APK
         working-directory: build-input/project/NEXCALL-Android
