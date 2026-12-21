@@ -43,6 +43,141 @@ jobs:
         with:
           packages: 'platforms;android-35 build-tools;35.0.0'
 
+
+      - name: Apply NEXCALL interaction and email OTP fixes
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("NEXCALL-Android/app/src/main/java/com/nexcall/app/MainActivity.java")
+          s = p.read_text()
+          old_register = '''    private void register() {
+          String email = emailInput.getText().toString().trim();
+          String password = passwordInput.getText().toString();
+          if (!validCredentials(email, password)) return;
+          setAuthStatus("Hesap oluşturuluyor…");
+          io.execute(() -> {
+              try {
+                  JSONObject body = new JSONObject(); body.put("email", email); body.put("password", password);
+                  JSONObject response = asObject(request("POST", "/auth/v1/signup", body, null));
+                  JSONObject session = response.optJSONObject("session");
+                  String token = session == null ? response.optString("access_token", "") : session.optString("access_token", "");
+                  String refresh = session == null ? response.optString("refresh_token", "") : session.optString("refresh_token", "");
+                  if (token.isEmpty()) {
+                      setAuthStatus("Kayıt alındı. E-postanı doğrula, sonra GİRİŞ YAP.");
+                      return;
+                  }
+                  setTokens(token, refresh);
+                  setAuthStatus("Hesap açıldı. NEXCALL numaran alınıyor…");
+                  fetchMyNumberOnWorker();
+                  scheduleIncomingPoll(1000L);
+              } catch (Exception e) { setAuthStatus("Kayıt yapılamadı: " + friendly(e)); }
+          });
+      }
+          '''
+          new_register = '''    private void register() {
+          final String email = emailInput.getText().toString().trim();
+          final String password = passwordInput.getText().toString();
+          if (!validCredentials(email, password)) return;
+          setAuthStatus("Hesap oluşturuluyor…");
+          io.execute(() -> {
+              try {
+                  JSONObject body = new JSONObject(); body.put("email", email); body.put("password", password);
+                  JSONObject response = asObject(request("POST", "/auth/v1/signup", body, null));
+                  JSONObject session = response.optJSONObject("session");
+                  String token = session == null ? response.optString("access_token", "") : session.optString("access_token", "");
+                  String refresh = session == null ? response.optString("refresh_token", "") : session.optString("refresh_token", "");
+                  if (token.isEmpty()) {
+                      setAuthStatus("Doğrulama kodu e-postana gönderildi. Gelen 6 haneli kodu gir.");
+                      runOnUiThread(() -> showSignupOtpDialog(email));
+                      return;
+                  }
+                  setTokens(token, refresh);
+                  setAuthStatus("Hesap açıldı. NEXCALL numaran alınıyor…");
+                  fetchMyNumberOnWorker();
+                  scheduleIncomingPoll(1000L);
+              } catch (Exception e) { setAuthStatus("Kayıt yapılamadı: " + friendly(e)); }
+          });
+      }
+
+      private void showSignupOtpDialog(String email) {
+          EditText code = new EditText(this);
+          code.setSingleLine(true);
+          code.setTextSize(20);
+          code.setGravity(Gravity.CENTER);
+          code.setLetterSpacing(0.25f);
+          code.setHint("6 haneli e-posta kodu");
+          code.setInputType(InputType.TYPE_CLASS_NUMBER);
+          new AlertDialog.Builder(this)
+              .setTitle("E-posta doğrulaması")
+              .setMessage(email + " adresine gönderilen 6 haneli kodu gir. Kod doğrulanmadan hesapla giriş yapılamaz.")
+              .setView(code)
+              .setPositiveButton("KODU DOĞRULA", (dialog, which) -> verifySignupOtp(email, code.getText().toString().trim()))
+              .setNegativeButton("DAHA SONRA", (dialog, which) -> { })
+              .setNeutralButton("KODU YENİDEN GÖNDER", (dialog, which) -> resendSignupOtp(email))
+              .setCancelable(false)
+              .show();
+      }
+
+      private void verifySignupOtp(String email, String code) {
+          if (code == null || !code.matches("[0-9]{6}")) {
+              info("Kod hatalı", "E-postana gelen 6 haneli doğrulama kodunu gir.");
+              return;
+          }
+          setAuthStatus("E-posta kodu doğrulanıyor…");
+          io.execute(() -> {
+              try {
+                  JSONObject body = new JSONObject();
+                  body.put("email", email);
+                  body.put("token", code);
+                  body.put("type", "signup");
+                  JSONObject response = asObject(request("POST", "/auth/v1/verify", body, null));
+                  String token = response.optString("access_token", "");
+                  if (token.isEmpty()) throw new Exception("Kod doğrulandı ancak oturum açılamadı. GİRİŞ YAP seçeneğini kullan.");
+                  setTokens(token, response.optString("refresh_token", ""));
+                  setAuthStatus("E-posta doğrulandı. NEXCALL numaran alınıyor…");
+                  fetchMyNumberOnWorker();
+                  scheduleIncomingPoll(1000L);
+              } catch (Exception e) {
+                  setAuthStatus("Doğrulama başarısız: " + friendly(e));
+                  runOnUiThread(() -> showSignupOtpDialog(email));
+              }
+          });
+      }
+
+      private void resendSignupOtp(String email) {
+          setAuthStatus("Yeni doğrulama kodu isteniyor…");
+          io.execute(() -> {
+              try {
+                  JSONObject body = new JSONObject(); body.put("email", email); body.put("create_user", false);
+                  request("POST", "/auth/v1/resend", body, null);
+                  setAuthStatus("Yeni kod gönderildi. E-postanı kontrol et.");
+                  runOnUiThread(() -> showSignupOtpDialog(email));
+              } catch (Exception e) { setAuthStatus("Kod gönderilemedi: " + friendly(e)); }
+          });
+      }
+          '''
+          if old_register not in s:
+              raise SystemExit("register method signature block did not match; refusing unsafe patch")
+          s = s.replace(old_register, new_register, 1)
+          old_button = '''        b.setMinHeight(dp(48)); b.setOnClickListener(click); return b;'''
+          new_button = '''        b.setMinHeight(dp(52));
+          b.setClickable(true); b.setFocusable(true); b.setEnabled(true);
+          b.setSoundEffectsEnabled(true);
+          b.setOnClickListener(v -> {
+              toast(label + " seçildi");
+              if (click != null) click.onClick(v);
+          });
+          return b;'''
+          if old_button not in s:
+              raise SystemExit("button helper did not match; refusing unsafe patch")
+          s = s.replace(old_button, new_button, 1)
+          p.write_text(s)
+          g = Path("NEXCALL-Android/app/build.gradle.kts")
+          gs = g.read_text().replace('versionCode = 8', 'versionCode = 9').replace('versionName = "0.6.1"', 'versionName = "0.6.2"')
+          g.write_text(gs)
+          PY
+
       - name: Verify source layout
         shell: bash
         run: |
