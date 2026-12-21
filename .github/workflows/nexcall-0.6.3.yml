@@ -172,6 +172,9 @@ jobs:
           missing = [x for x in required if x not in s]
           if missing:
               raise SystemExit("post-patch verification failed: " + ", ".join(missing))
+          s = s.replace("NEXCALL 0.6.1 • WEBRTC", "NEXCALL 0.6.3 • WEBRTC")
+          if "NEXCALL 0.6.3 • WEBRTC" not in s:
+              raise SystemExit("visible version label update failed")
           java.write_text(s, encoding="utf-8")
 
           gradle = Path("NEXCALL-Android/app/build.gradle.kts")
