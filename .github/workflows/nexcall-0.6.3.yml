@@ -164,6 +164,7 @@ jobs:
               raise SystemExit(f"button helper replacement count was {n}; refusing to build")
 
           required = [
+              '"/auth/v1/verify"',
               '"/auth/v1/resend"',
               'private void showSignupOtpDialog',
               '6 haneli doğrulama kodu e-postana gönderildi',
@@ -183,10 +184,10 @@ jobs:
           g = gradle.read_text(encoding="utf-8")
           g = re.sub(r'versionCode\s*=\s*\d+', 'versionCode = 13', g)
           g = re.sub(r'versionName\s*=\s*"[^"]+"', 'versionName = "0.6.6"', g)
-          if 'versionName = "0.6.5"' not in g or 'versionCode = 12' not in g:
+          if 'versionName = "0.6.6"' not in g or 'versionCode = 13' not in g:
               raise SystemExit("version update failed")
           gradle.write_text(g, encoding="utf-8")
-          print("One-time signup confirmation-link flow verified; login remains password-only; version set to 0.6.6.")
+          print("One-time signup email OTP flow verified; login remains password-only; version set to 0.6.6.")
           PY
 
       - name: Set up Java 17
