@@ -1,4 +1,4 @@
-name: NEXCALL 0.6.4 verified test APK
+name: NEXCALL 0.6.5 email-link signup fix
 
 on:
   push:
@@ -27,7 +27,7 @@ jobs:
           unzip -q nexcall-source.zip
           test -d NEXCALL-Android
 
-      - name: Apply one-time signup email verification fixes
+      - name: Apply one-time confirmation-link signup fix
         shell: bash
         run: |
           python3 - <<'PY'
@@ -53,8 +53,8 @@ jobs:
                           String token = session == null ? response.optString("access_token", "") : session.optString("access_token", "");
                           String refresh = session == null ? response.optString("refresh_token", "") : session.optString("refresh_token", "");
                           if (token.isEmpty()) {
-                              setAuthStatus("E-posta doğrulama kodu gönderildi. Gelen 6 haneli kodu gir.");
-                              runOnUiThread(() -> showSignupOtpDialog(email));
+                              setAuthStatus("Doğrulama bağlantısı e-postana gönderildi. E-postanı kontrol et.");
+                              runOnUiThread(() -> showSignupEmailDialog(email));
                               return;
                           }
                           setTokens(token, refresh);
@@ -67,66 +67,34 @@ jobs:
                   });
               }
 
-              private void showSignupOtpDialog(String email) {
-                  EditText code = new EditText(this);
-                  code.setSingleLine(true);
-                  code.setTextSize(20);
-                  code.setGravity(Gravity.CENTER);
-                  code.setLetterSpacing(0.25f);
-                  code.setHint("6 haneli e-posta kodu");
-                  code.setInputType(InputType.TYPE_CLASS_NUMBER);
+              private void showSignupEmailDialog(String email) {
                   new AlertDialog.Builder(this)
                       .setTitle("E-posta doğrulaması")
-                      .setMessage(email + " adresine gönderilen 6 haneli kodu gir. Kod doğrulanmadan hesap açılamaz.")
-                      .setView(code)
-                      .setPositiveButton("KODU DOĞRULA", (dialog, which) ->
-                          verifySignupOtp(email, code.getText().toString().trim()))
-                      .setNeutralButton("KODU YENİDEN GÖNDER", (dialog, which) -> resendSignupOtp(email))
-                      .setCancelable(false)
+                      .setMessage(email + " adresine NEXCALL doğrulama bağlantısı gönderildi. E-postayı açıp “Confirm email address” bağlantısına bir kez dokun. Ardından NEXCALL'a dönüp GİRİŞ YAP. Bu doğrulama yalnızca ilk kayıtta gerekir.")
+                      .setPositiveButton("E-POSTAYI AÇ", (dialog, which) -> {
+                          try {
+                              startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://mail.google.com/mail/u/0/#inbox")));
+                          } catch (Exception e) {
+                              info("E-postanı kontrol et", "Gelen kutunu açıp NEXCALL doğrulama e-postasındaki Confirm email address bağlantısına dokun.");
+                          }
+                      })
+                      .setNeutralButton("YENİDEN GÖNDER", (dialog, which) -> resendSignupEmail(email))
+                      .setNegativeButton("TAMAM", null)
                       .show();
               }
 
-              private void verifySignupOtp(String email, String code) {
-                  if (code == null || !code.matches("[0-9]{6}")) {
-                      info("Kod hatalı", "E-postana gelen 6 haneli 6 rakamı gir.");
-                      runOnUiThread(() -> showSignupOtpDialog(email));
-                      return;
-                  }
-                  setAuthStatus("E-posta kodu doğrulanıyor…");
-                  io.execute(() -> {
-                      try {
-                          JSONObject body = new JSONObject();
-                          body.put("email", email);
-                          body.put("token", code);
-                          body.put("type", "signup");
-                          JSONObject response = asObject(request("POST", "/auth/v1/verify", body, null));
-                          String token = response.optString("access_token", "");
-                          if (token.isEmpty()) {
-                              throw new Exception("Kod doğrulandı ancak oturum açılamadı. GİRİŞ YAP seçeneğini kullan.");
-                          }
-                          setTokens(token, response.optString("refresh_token", ""));
-                          setAuthStatus("E-posta doğrulandı. NEXCALL numaran alınıyor…");
-                          fetchMyNumberOnWorker();
-                          scheduleIncomingPoll(1000L);
-                      } catch (Exception e) {
-                          setAuthStatus("Doğrulama başarısız: " + friendly(e));
-                          runOnUiThread(() -> showSignupOtpDialog(email));
-                      }
-                  });
-              }
-
-              private void resendSignupOtp(String email) {
-                  setAuthStatus("Yeni doğrulama kodu isteniyor…");
+              private void resendSignupEmail(String email) {
+                  setAuthStatus("Doğrulama e-postası yeniden isteniyor…");
                   io.execute(() -> {
                       try {
                           JSONObject body = new JSONObject();
                           body.put("email", email);
                           body.put("type", "signup");
                           request("POST", "/auth/v1/resend", body, null);
-                          setAuthStatus("Yeni kod gönderildi. E-postanı kontrol et.");
-                          runOnUiThread(() -> showSignupOtpDialog(email));
+                          setAuthStatus("Yeni doğrulama e-postası gönderildi. Gelen kutunu ve spam klasörünü kontrol et.");
+                          runOnUiThread(() -> showSignupEmailDialog(email));
                       } catch (Exception e) {
-                          setAuthStatus("Kod gönderilemedi: " + friendly(e));
+                          setAuthStatus("E-posta yeniden gönderilemedi: " + friendly(e));
                       }
                   });
               }
@@ -164,27 +132,29 @@ jobs:
               raise SystemExit(f"button helper replacement count was {n}; refusing to build")
 
           required = [
-              '"/auth/v1/verify"',
               '"/auth/v1/resend"',
-              'private void showSignupOtpDialog',
+              'private void showSignupEmailDialog',
+              'Doğrulama bağlantısı e-postana gönderildi',
               'toast(label + " seçildi")',
           ]
           missing = [x for x in required if x not in s]
           if missing:
               raise SystemExit("post-patch verification failed: " + ", ".join(missing))
-          s = s.replace("NEXCALL 0.6.1 • WEBRTC", "NEXCALL 0.6.4 • WEBRTC")
-          if "NEXCALL 0.6.4 • WEBRTC" not in s:
+          s = s.replace("NEXCALL 0.6.1 • WEBRTC", "NEXCALL 0.6.5 • WEBRTC")
+          if "NEXCALL 0.6.5 • WEBRTC" not in s:
               raise SystemExit("visible version label update failed")
+          if "import android.net.Uri;" not in s:
+              s = s.replace("import android.content.Intent;", "import android.content.Intent;\\nimport android.net.Uri;")
           java.write_text(s, encoding="utf-8")
 
           gradle = Path("NEXCALL-Android/app/build.gradle.kts")
           g = gradle.read_text(encoding="utf-8")
-          g = re.sub(r'versionCode\s*=\s*\d+', 'versionCode = 11', g)
-          g = re.sub(r'versionName\s*=\s*"[^"]+"', 'versionName = "0.6.4"', g)
-          if 'versionName = "0.6.4"' not in g or 'versionCode = 11' not in g:
+          g = re.sub(r'versionCode\s*=\s*\d+', 'versionCode = 12', g)
+          g = re.sub(r'versionName\s*=\s*"[^"]+"', 'versionName = "0.6.5"', g)
+          if 'versionName = "0.6.5"' not in g or 'versionCode = 12' not in g:
               raise SystemExit("version update failed")
           gradle.write_text(g, encoding="utf-8")
-          print("One-time signup OTP flow verified; login remains password-only; version set to 0.6.4.")
+          print("One-time signup OTP flow verified; login remains password-only; version set to 0.6.5.")
           PY
 
       - name: Set up Java 17
@@ -207,10 +177,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          grep -q 'versionName = "0.6.4"' NEXCALL-Android/app/build.gradle.kts
-          grep -q '/auth/v1/verify' NEXCALL-Android/app/src/main/java/com/nexcall/app/MainActivity.java
+          grep -q 'versionName = "0.6.5"' NEXCALL-Android/app/build.gradle.kts
           grep -q '/auth/v1/resend' NEXCALL-Android/app/src/main/java/com/nexcall/app/MainActivity.java
-          grep -q 'KODU DOĞRULA' NEXCALL-Android/app/src/main/java/com/nexcall/app/MainActivity.java
 
       - name: Build NEXCALL debug APK
         run: gradle --no-daemon -p NEXCALL-Android assembleDebug
@@ -225,12 +193,12 @@ jobs:
           sha256sum "$APK"
           unzip -t "$APK"
 
-      - name: Upload NEXCALL 0.6.4 debug APK
+      - name: Upload NEXCALL 0.6.5 debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: NEXCALL-0.6.4-debug-APK
+          name: NEXCALL-0.6.5-debug-APK
           path: NEXCALL-Android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
 
-# build-trigger: 2026-12-22-otp-once
+# build-trigger: 2026-12-22-confirm-link-fix
