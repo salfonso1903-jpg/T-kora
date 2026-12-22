@@ -210,8 +210,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          grep -q 'versionName = "0.6.5"' NEXCALL-Android/app/build.gradle.kts
+          grep -q 'versionName = "0.6.6"' NEXCALL-Android/app/build.gradle.kts
+          grep -q '/auth/v1/verify' NEXCALL-Android/app/src/main/java/com/nexcall/app/MainActivity.java
           grep -q '/auth/v1/resend' NEXCALL-Android/app/src/main/java/com/nexcall/app/MainActivity.java
+          grep -q 'KODU DOĞRULA' NEXCALL-Android/app/src/main/java/com/nexcall/app/MainActivity.java
 
       - name: Build NEXCALL debug APK
         run: gradle --no-daemon -p NEXCALL-Android assembleDebug
