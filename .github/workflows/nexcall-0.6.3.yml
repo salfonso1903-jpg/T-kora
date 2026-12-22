@@ -144,7 +144,7 @@ jobs:
           if "NEXCALL 0.6.5 • WEBRTC" not in s:
               raise SystemExit("visible version label update failed")
           if "import android.net.Uri;" not in s:
-              s = s.replace("import android.content.Intent;", "import android.content.Intent;\\nimport android.net.Uri;")
+              s = s.replace("import android.content.Intent;", "import android.content.Intent;\nimport android.net.Uri;")
           java.write_text(s, encoding="utf-8")
 
           gradle = Path("NEXCALL-Android/app/build.gradle.kts")
@@ -154,7 +154,7 @@ jobs:
           if 'versionName = "0.6.5"' not in g or 'versionCode = 12' not in g:
               raise SystemExit("version update failed")
           gradle.write_text(g, encoding="utf-8")
-          print("One-time signup OTP flow verified; login remains password-only; version set to 0.6.5.")
+          print("One-time signup confirmation-link flow verified; login remains password-only; version set to 0.6.5.")
           PY
 
       - name: Set up Java 17
