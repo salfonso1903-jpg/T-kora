@@ -1,4 +1,4 @@
-name: NEXCALL 0.6.3 verified test APK
+name: NEXCALL 0.6.4 verified test APK
 
 on:
   push:
@@ -27,7 +27,7 @@ jobs:
           unzip -q nexcall-source.zip
           test -d NEXCALL-Android
 
-      - name: Apply verified email OTP and button feedback fixes
+      - name: Apply one-time signup email verification fixes
         shell: bash
         run: |
           python3 - <<'PY'
@@ -82,7 +82,7 @@ jobs:
                       .setPositiveButton("KODU DOĞRULA", (dialog, which) ->
                           verifySignupOtp(email, code.getText().toString().trim()))
                       .setNeutralButton("KODU YENİDEN GÖNDER", (dialog, which) -> resendSignupOtp(email))
-                      .setNegativeButton("İPTAL", null)
+                      .setCancelable(false)
                       .show();
               }
 
@@ -172,19 +172,19 @@ jobs:
           missing = [x for x in required if x not in s]
           if missing:
               raise SystemExit("post-patch verification failed: " + ", ".join(missing))
-          s = s.replace("NEXCALL 0.6.1 • WEBRTC", "NEXCALL 0.6.3 • WEBRTC")
-          if "NEXCALL 0.6.3 • WEBRTC" not in s:
+          s = s.replace("NEXCALL 0.6.1 • WEBRTC", "NEXCALL 0.6.4 • WEBRTC")
+          if "NEXCALL 0.6.4 • WEBRTC" not in s:
               raise SystemExit("visible version label update failed")
           java.write_text(s, encoding="utf-8")
 
           gradle = Path("NEXCALL-Android/app/build.gradle.kts")
           g = gradle.read_text(encoding="utf-8")
-          g = re.sub(r'versionCode\s*=\s*\d+', 'versionCode = 10', g)
-          g = re.sub(r'versionName\s*=\s*"[^"]+"', 'versionName = "0.6.3"', g)
-          if 'versionName = "0.6.3"' not in g or 'versionCode = 10' not in g:
+          g = re.sub(r'versionCode\s*=\s*\d+', 'versionCode = 11', g)
+          g = re.sub(r'versionName\s*=\s*"[^"]+"', 'versionName = "0.6.4"', g)
+          if 'versionName = "0.6.4"' not in g or 'versionCode = 11' not in g:
               raise SystemExit("version update failed")
           gradle.write_text(g, encoding="utf-8")
-          print("OTP and button fixes verified in source; version set to 0.6.3.")
+          print("One-time signup OTP flow verified; login remains password-only; version set to 0.6.4.")
           PY
 
       - name: Set up Java 17
@@ -207,7 +207,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          grep -q 'versionName = "0.6.3"' NEXCALL-Android/app/build.gradle.kts
+          grep -q 'versionName = "0.6.4"' NEXCALL-Android/app/build.gradle.kts
           grep -q '/auth/v1/verify' NEXCALL-Android/app/src/main/java/com/nexcall/app/MainActivity.java
           grep -q '/auth/v1/resend' NEXCALL-Android/app/src/main/java/com/nexcall/app/MainActivity.java
           grep -q 'KODU DOĞRULA' NEXCALL-Android/app/src/main/java/com/nexcall/app/MainActivity.java
@@ -225,12 +225,12 @@ jobs:
           sha256sum "$APK"
           unzip -t "$APK"
 
-      - name: Upload NEXCALL 0.6.3 debug APK
+      - name: Upload NEXCALL 0.6.4 debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: NEXCALL-0.6.3-debug-APK
+          name: NEXCALL-0.6.4-debug-APK
           path: NEXCALL-Android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
 
-# build-trigger: 2026-12-22
+# build-trigger: 2026-12-22-otp-once
